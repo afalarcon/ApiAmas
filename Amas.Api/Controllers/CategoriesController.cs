@@ -18,7 +18,7 @@ public sealed class CategoriesController(ICategoryService categories, IProductSe
     }
 
     [HttpPost]
-    [Authorize]
+    [Authorize(Policy = "categories.create")]
     public async Task<ActionResult<ApiResponse<CategoryDto>>> Create(CreateCategoryRequest request, CancellationToken cancellationToken)
     {
         var result = await categories.CreateAsync(request, cancellationToken);
@@ -28,7 +28,7 @@ public sealed class CategoriesController(ICategoryService categories, IProductSe
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize]
+    [Authorize(Policy = "categories.update")]
     public async Task<ActionResult<ApiResponse<CategoryDto>>> Update(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken)
     {
         var result = await categories.UpdateAsync(id, request, cancellationToken);
@@ -43,7 +43,7 @@ public sealed class CategoriesController(ICategoryService categories, IProductSe
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize]
+    [Authorize(Policy = "categories.delete")]
     public async Task<ActionResult<ApiResponse>> Delete(Guid id, CancellationToken cancellationToken)
     {
         var result = await categories.DeleteAsync(id, cancellationToken);
@@ -64,7 +64,7 @@ public sealed class CategoriesController(ICategoryService categories, IProductSe
     }
 
     [HttpPost("{categoryId:guid}/products/{productId:guid}")]
-    [Authorize]
+    [Authorize(Policy = "categories.update")]
     public async Task<ActionResult<ApiResponse<ProductDto>>> AddProduct(
         Guid categoryId,
         Guid productId,
@@ -82,7 +82,7 @@ public sealed class CategoriesController(ICategoryService categories, IProductSe
     }
 
     [HttpPut("{categoryId:guid}/products/reorder")]
-    [Authorize]
+    [Authorize(Policy = "categories.update")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ProductDto>>>> ReorderProducts(
         Guid categoryId,
         IReadOnlyList<ReorderCategoryProductRequest> request,
@@ -95,7 +95,7 @@ public sealed class CategoriesController(ICategoryService categories, IProductSe
     }
 
     [HttpDelete("{categoryId:guid}/products/{productId:guid}")]
-    [Authorize]
+    [Authorize(Policy = "categories.update")]
     public async Task<ActionResult<ApiResponse>> RemoveProduct(
         Guid categoryId,
         Guid productId,

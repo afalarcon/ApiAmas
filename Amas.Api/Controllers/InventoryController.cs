@@ -10,6 +10,7 @@ namespace Amas.Api.Controllers;
 public sealed class InventoryController(IInventoryService inventory) : ControllerBase
 {
     [HttpGet("items")]
+    [Authorize(Policy = "inventory.items.read")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<InventoryItemDto>>>> GetItems(CancellationToken cancellationToken)
     {
         var result = await inventory.ListItemsAsync(cancellationToken);
@@ -17,6 +18,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpGet("items/{id:guid}")]
+    [Authorize(Policy = "inventory.items.read")]
     public async Task<ActionResult<ApiResponse<InventoryItemDto>>> GetItem(Guid id, CancellationToken cancellationToken)
     {
         var result = await inventory.GetItemByIdAsync(id, cancellationToken);
@@ -26,7 +28,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpPost("items")]
-    [Authorize]
+    [Authorize(Policy = "inventory.write")]
     public async Task<ActionResult<ApiResponse<InventoryItemDto>>> CreateItem(
         CreateInventoryItemRequest request,
         CancellationToken cancellationToken)
@@ -43,7 +45,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpPut("items/{id:guid}")]
-    [Authorize]
+    [Authorize(Policy = "inventory.write")]
     public async Task<ActionResult<ApiResponse<InventoryItemDto>>> UpdateItem(
         Guid id,
         UpdateInventoryItemRequest request,
@@ -61,7 +63,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpPut("items/{id:guid}/image")]
-    [Authorize]
+    [Authorize(Policy = "inventory.write")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(20 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<InventoryItemDto>>> UploadItemImage(
@@ -95,7 +97,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpDelete("items/{id:guid}/image")]
-    [Authorize]
+    [Authorize(Policy = "inventory.write")]
     public async Task<ActionResult<ApiResponse<InventoryItemDto>>> DeleteItemImage(
         Guid id,
         CancellationToken cancellationToken)
@@ -107,6 +109,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpGet("items/{id:guid}/movements")]
+    [Authorize(Policy = "inventory.read")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<InventoryMovementDto>>>> GetMovements(
         Guid id,
         CancellationToken cancellationToken)
@@ -118,7 +121,7 @@ public sealed class InventoryController(IInventoryService inventory) : Controlle
     }
 
     [HttpPost("items/{id:guid}/movements")]
-    [Authorize]
+    [Authorize(Policy = "inventory.write")]
     public async Task<ActionResult<ApiResponse<InventoryMovementDto>>> CreateMovement(
         Guid id,
         CreateInventoryMovementRequest request,

@@ -21,7 +21,7 @@ public sealed class CategoryImagesController(ICategoryImageService categoryImage
     }
 
     [HttpPost]
-    [Authorize]
+    [Authorize(Policy = "images.create")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(100 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<CategoryImageDto>>>> Upload(

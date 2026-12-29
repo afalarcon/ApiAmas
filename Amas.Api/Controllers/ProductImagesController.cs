@@ -21,7 +21,7 @@ public sealed class ProductImagesController(IProductImageService productImages) 
     }
 
     [HttpPost]
-    [Authorize]
+    [Authorize(Policy = "images.create")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(100 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ProductImageDto>>>> Upload(
@@ -71,7 +71,7 @@ public sealed class ProductImagesController(IProductImageService productImages) 
     }
 
     [HttpPut("reorder")]
-    [Authorize]
+    [Authorize(Policy = "products.update")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ProductImageDto>>>> Reorder(
         Guid productId,
         IReadOnlyList<ReorderProductImageRequest> request,
@@ -84,7 +84,7 @@ public sealed class ProductImagesController(IProductImageService productImages) 
     }
 
     [HttpPut("{imageId:guid}/primary")]
-    [Authorize]
+    [Authorize(Policy = "products.update")]
     public async Task<ActionResult<ApiResponse<ProductImageDto>>> SetPrimary(
         Guid productId,
         Guid imageId,
@@ -97,7 +97,7 @@ public sealed class ProductImagesController(IProductImageService productImages) 
     }
 
     [HttpDelete("{imageId:guid}")]
-    [Authorize]
+    [Authorize(Policy = "products.update")]
     public async Task<ActionResult<ApiResponse>> Delete(
         Guid productId,
         Guid imageId,

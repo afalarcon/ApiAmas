@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Amas.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "suppliers.read")]
 [Route("api/v1/suppliers")]
 public sealed class SuppliersController(ISupplierService suppliers) : ControllerBase
 {
@@ -26,6 +26,7 @@ public sealed class SuppliersController(ISupplierService suppliers) : Controller
             : NotFound(ApiResponse<SupplierDto>.Failure(result.Error!));
     }
 
+    [Authorize(Policy = "identity.manage")]
     [HttpPost]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> Create(CreateSupplierRequest request, CancellationToken cancellationToken)
     {
@@ -35,6 +36,7 @@ public sealed class SuppliersController(ISupplierService suppliers) : Controller
             : BadRequest(ApiResponse<SupplierDto>.Failure(result.Error!));
     }
 
+    [Authorize(Policy = "identity.manage")]
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> Update(Guid id, UpdateSupplierRequest request, CancellationToken cancellationToken)
     {

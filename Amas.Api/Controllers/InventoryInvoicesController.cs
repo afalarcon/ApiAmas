@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Amas.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "inventory.invoices")]
 [Route("api/v1/inventory/invoices")]
 public sealed class InventoryInvoicesController(
     IInvoiceImportService invoiceImports,
