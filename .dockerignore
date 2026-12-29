@@ -1,6 +1,13 @@
 .env
 .env.*
 !.env.example
+.git/
+.github/
+**/*.dump
+**/*.backup
+**/*.sql.gz
+**/*.pem
+**/*.key
 /storage/
 /Amas.Api/storage/
 **/bin/

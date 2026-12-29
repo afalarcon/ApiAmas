@@ -5,6 +5,9 @@ set -euo pipefail
 container=${CI_PG_CONTAINER:?Missing isolated postgres service ID}
 [[ "$container" =~ ^[a-f0-9]{12,64}$ ]] || { echo 'Invalid container ID.' >&2; exit 1; }
 candidate=deploy/sql/candidatos/20261228-incremental-copia-12.sql
+expected_sha=4ec4aae9c85e7a7b5b469d9a70500b391ba6762dfe35ab3b66fc383a2eaad401
+actual_sha=$(sha256sum "$candidate" | cut -d ' ' -f 1)
+[[ "$actual_sha" == "$expected_sha" ]] || { echo 'Previously released SQL has changed; add a new reviewed migration instead.' >&2; exit 1; }
 pg() { docker exec -i "$container" psql -X -qAt -U postgres -d amas_ci_test -v ON_ERROR_STOP=1 "$@"; }
 [[ "$(pg -c 'SELECT current_database()')" == 'amas_ci_test' ]] || exit 1
 [[ "$(pg -c 'SELECT count(*) FROM public."__EFMigrationsHistory"')" == '12' ]] || { echo 'Unexpected CI baseline.' >&2; exit 1; }
