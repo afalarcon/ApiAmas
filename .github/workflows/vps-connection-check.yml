@@ -1,0 +1,43 @@
+name: Verificar conexión SSH limitada al VPS
+
+# Solo verifica un comando fijo de lectura. No transfiere imágenes ni despliega.
+# La cuenta y la llave deben estar limitadas al receptor de ensayo/read-only.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Comprobar comando SSH restringido
+        shell: bash
+        env:
+          CHECK_HOST: ${{ vars.AMAS_CHECK_SSH_HOST }}
+          CHECK_USER: ${{ vars.AMAS_CHECK_SSH_USER }}
+          CHECK_PORT: ${{ vars.AMAS_CHECK_SSH_PORT }}
+          CHECK_HOST_KEYS: ${{ vars.AMAS_CHECK_SSH_KNOWN_HOSTS }}
+          CHECK_KEY: ${{ secrets.AMAS_CHECK_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CHECK_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$CHECK_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          CHECK_PORT="${CHECK_PORT:-22}"
+          [[ "$CHECK_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$CHECK_PORT >= 1 && 10#$CHECK_PORT <= 65535 ))
+          [[ -n "$CHECK_HOST_KEYS" && -n "$CHECK_KEY" ]]
+          key="$RUNNER_TEMP/amas-check-key"
+          known_hosts="$RUNNER_TEMP/amas-check-known-hosts"
+          trap 'rm -f -- "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$CHECK_KEY" > "$key"
+          printf '%s\n' "$CHECK_HOST_KEYS" > "$known_hosts"
+          result=$(timeout 25 ssh -F /dev/null -i "$key" -p "$CHECK_PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=10 \
+            -o LogLevel=ERROR "$CHECK_USER@$CHECK_HOST" estado)
+          [[ "$result" == RECEPTOR_ENSAYO_LISTO ]]
+          echo 'La identidad limitada respondió al comando de estado. No se desplegó.' >> "$GITHUB_STEP_SUMMARY"
