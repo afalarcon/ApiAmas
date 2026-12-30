@@ -1,4 +1,5 @@
 import hashlib
+import fcntl
 import io
 import os
 from pathlib import Path
@@ -46,6 +47,18 @@ class ReceiverTests(unittest.TestCase):
         (self.directory / (self.digest + '.tgz')).symlink_to('/tmp')
         with self.assertRaises(ValueError):
             receive(self.directory, self.digest, len(self.payload), io.BytesIO(self.payload))
+
+    def test_full_queue_and_concurrent_transfer_are_rejected(self):
+        for number in range(3):
+            (self.directory / (f'{number:064x}' + '.tgz')).write_bytes(b'x')
+        with self.assertRaises(ValueError):
+            receive(self.directory, self.digest, len(self.payload), io.BytesIO(self.payload))
+        for item in self.directory.glob('*.tgz'):
+            item.unlink()
+        with (self.directory / '.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                receive(self.directory, self.digest, len(self.payload), io.BytesIO(self.payload))
 
     def test_forced_command_rejects_shell_injection_and_activation(self):
         script = Path(__file__).with_name('receptor_limitado.py')
