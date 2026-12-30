@@ -39,5 +39,5 @@ jobs:
             -o UserKnownHostsFile="$known_hosts" -o GlobalKnownHostsFile=/dev/null \
             -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=10 \
             -o LogLevel=ERROR "$CHECK_USER@$CHECK_HOST" estado)
-          [[ "$result" == RECEPTOR_ENSAYO_LISTO ]]
+          [[ "$result" == AMAS_SSH_ESTADO_OK ]]
           echo 'La identidad limitada respondió al comando de estado. No se desplegó.' >> "$GITHUB_STEP_SUMMARY"
