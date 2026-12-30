@@ -162,6 +162,14 @@ jobs:
           path: ${{ runner.temp }}/amas-api-verify
       - name: Verify package before loading
         run: python3 deploy/ci/verificar_imagen.py "$RUNNER_TEMP/amas-api-verify" "$GITHUB_SHA"
+      - name: Inspect Docker archive before loading
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/amas-api-verify"
+          python3 deploy/ci/verificar_archivo_docker.py "$dir/image.tar.gz" \
+            --service amas-api --source-sha "$GITHUB_SHA" \
+            --archive-sha "$(cut -d ' ' -f 1 "$dir/image.tar.gz.sha256")" --image-id "$(cat "$dir/image-id.txt")"
       - name: Verify source, integrity and image
         shell: bash
         run: |
