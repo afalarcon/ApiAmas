@@ -28,7 +28,7 @@ class ControlsTests(unittest.TestCase):
                       'run_id': 7, 'run_attempt': 1, 'baseline_sha256': 'c'*64,
                       'backup_reference_sha256': 'd'*64, 'backup_verified_at': '2026-12-30T10:00:00Z',
                       'approved_at': '2026-12-30T11:45:00Z', 'expires_at': '2026-12-30T12:30:00Z'}
-        self.receipt = {'schema': 1, 'backup_reference_sha256': 'd'*64, 'verified_at': '2026-12-30T10:00:00Z',
+        self.receipt = {'schema': 1, 'backup_reference_sha256': 'd'*64, 'created_at': '2026-12-30T09:00:00Z', 'verified_at': '2026-12-30T10:00:00Z',
                         'encrypted': True, 'database_restore_tested': True, 'media_hash_verified': True}
         self.run = {'id': 7, 'repository': {'full_name': 'owner/repo'}, 'head_repository': {'full_name': 'owner/repo'},
                     'head_sha': 'b'*40, 'event': 'push', 'head_branch': 'main', 'status': 'completed',
@@ -84,6 +84,8 @@ class ControlsTests(unittest.TestCase):
         self.write('backup.json', dict(self.receipt, database_restore_tested=False))
         with self.assertRaises(ControlError): self.call()
         self.write('backup.json', dict(self.receipt, backup_reference_sha256='f'*64))
+        with self.assertRaises(ControlError): self.call()
+        self.write('backup.json', dict(self.receipt, created_at='2026-12-28T10:00:00Z'))
         with self.assertRaises(ControlError): self.call()
         self.write('backup.json', self.receipt)
         (self.root/'backup.json').chmod(0o644)

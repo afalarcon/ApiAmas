@@ -92,7 +92,7 @@ def verify_origin(candidate, *, repo, run_id, attempt, run, main_sha, artifact, 
 
 def verify_backup(grant, receipt, *, now, max_age):
     """Comprueba un acta externa confiable, no restaura ni abre el respaldo."""
-    fields = {'schema', 'backup_reference_sha256', 'verified_at', 'encrypted',
+    fields = {'schema', 'backup_reference_sha256', 'created_at', 'verified_at', 'encrypted',
               'database_restore_tested', 'media_hash_verified'}
     if not isinstance(receipt, dict) or set(receipt) != fields or type(receipt['schema']) is not int or receipt['schema'] != 1:
         raise ControlError('Evidencia de respaldo inválida')
@@ -101,9 +101,10 @@ def verify_backup(grant, receipt, *, now, max_age):
         any(receipt[key] is not True for key in ('encrypted', 'database_restore_tested', 'media_hash_verified'))):
         raise ControlError('Respaldo no corresponde o no está verificado')
     verified = timestamp(receipt['verified_at'])
+    created = timestamp(receipt['created_at'])
     if now.tzinfo is None or now.utcoffset() != dt.timedelta(0) or not isinstance(max_age, dt.timedelta) or max_age <= dt.timedelta(0):
         raise ControlError('Política de respaldo inválida')
-    if not verified <= now or now - verified > max_age:
+    if not created <= verified <= now or now - created > max_age:
         raise ControlError('Evidencia de respaldo vencida')
     return True
 
