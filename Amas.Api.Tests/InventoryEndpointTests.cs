@@ -69,6 +69,48 @@ public sealed class InventoryEndpointTests : IClassFixture<AmasApiFactory>
         Assert.Equal(12, response!.Data!.CurrentStock);
     }
 
+
+    [Theory]
+    [InlineData("/api/v1/inventory/items")]
+    [InlineData("/api/v1/inventory/items/00000000-0000-0000-0000-000000000001")]
+    [InlineData("/api/v1/inventory/items/00000000-0000-0000-0000-000000000001/movements")]
+    [InlineData("/api/v1/inventory/invoices/imports")]
+    public async Task InventoryReads_RequireAuthentication(string path)
+    {
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
+    }
+
+    [Fact]
+    public async Task InventoryRead_WithUnrelatedPermission_IsForbidden()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestJwt.CreateToken(["users.read"]));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/inventory/items")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/inventory/invoices/imports")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/inventory/items", ValidInventoryItemRequest())).StatusCode);
+    }
+
+    [Fact]
+    public async Task InventoryReadPermission_DoesNotGrantWrite()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestJwt.CreateToken(["inventory.read"]));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/inventory/items")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/inventory/items", ValidInventoryItemRequest())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/inventory/invoices/imports")).StatusCode);
+    }
+
+    [Fact]
+    public async Task InvoicePermission_AllowsItemLookupButNotMovements()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestJwt.CreateToken(["inventory.invoices.read"]));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/inventory/items")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/inventory/items/00000000-0000-0000-0000-000000000001/movements")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/inventory/items", ValidInventoryItemRequest())).StatusCode);
+    }
+
     private static CreateInventoryItemRequest ValidInventoryItemRequest() =>
         new(
             null,

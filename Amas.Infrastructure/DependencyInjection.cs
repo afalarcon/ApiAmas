@@ -33,6 +33,7 @@ public static class DependencyInjection
         var openAiOptions = configuration.GetSection("OpenAI").Get<OpenAiInvoiceOptions>() ?? new OpenAiInvoiceOptions();
         services.AddSingleton(openAiOptions);
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ICombinationRepository, CombinationRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<ICategoryImageRepository, CategoryImageRepository>();

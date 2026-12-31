@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace Amas.Api.Controllers;
 
 [ApiController]
-[Authorize]
 [Route("api/v1/identity")]
 public sealed class IdentityController(IIdentityService identity) : ControllerBase
 {
+    [Authorize(Policy = "users.read")]
     [HttpGet("users")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<AdminUserDto>>>> Users(CancellationToken cancellationToken)
     {
@@ -17,6 +17,7 @@ public sealed class IdentityController(IIdentityService identity) : ControllerBa
         return Ok(ApiResponse<IReadOnlyList<AdminUserDto>>.Success(result.Data!));
     }
 
+    [Authorize(Policy = "identity.manage")]
     [HttpPost("users")]
     public async Task<ActionResult<ApiResponse<AdminUserDto>>> CreateUser(CreateAdminUserRequest request, CancellationToken cancellationToken)
     {
@@ -26,6 +27,7 @@ public sealed class IdentityController(IIdentityService identity) : ControllerBa
             : BadRequest(ApiResponse<AdminUserDto>.Failure(result.Error!));
     }
 
+    [Authorize(Policy = "identity.manage")]
     [HttpPut("users/{id:guid}")]
     public async Task<ActionResult<ApiResponse<AdminUserDto>>> UpdateUser(Guid id, UpdateAdminUserRequest request, CancellationToken cancellationToken)
     {
@@ -40,6 +42,7 @@ public sealed class IdentityController(IIdentityService identity) : ControllerBa
         return Ok(ApiResponse<AdminUserDto>.Success(result.Data!));
     }
 
+    [Authorize(Policy = "users.read")]
     [HttpGet("roles")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<RoleDto>>>> Roles(CancellationToken cancellationToken)
     {
@@ -47,6 +50,7 @@ public sealed class IdentityController(IIdentityService identity) : ControllerBa
         return Ok(ApiResponse<IReadOnlyList<RoleDto>>.Success(result.Data!));
     }
 
+    [Authorize(Policy = "identity.manage")]
     [HttpPost("roles")]
     public async Task<ActionResult<ApiResponse<RoleDto>>> CreateRole(CreateRoleRequest request, CancellationToken cancellationToken)
     {
@@ -56,6 +60,7 @@ public sealed class IdentityController(IIdentityService identity) : ControllerBa
             : BadRequest(ApiResponse<RoleDto>.Failure(result.Error!));
     }
 
+    [Authorize(Policy = "identity.manage")]
     [HttpPut("roles/{id:guid}")]
     public async Task<ActionResult<ApiResponse<RoleDto>>> UpdateRole(Guid id, UpdateRoleRequest request, CancellationToken cancellationToken)
     {
@@ -70,6 +75,7 @@ public sealed class IdentityController(IIdentityService identity) : ControllerBa
         return Ok(ApiResponse<RoleDto>.Success(result.Data!));
     }
 
+    [Authorize(Policy = "users.read")]
     [HttpGet("permissions")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<PermissionDto>>>> Permissions(CancellationToken cancellationToken)
     {

@@ -17,6 +17,7 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
         services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<Amas.Application.Combinations.CombinationService>();
         services.AddScoped<IProductImageService, ProductImageService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<ICategoryImageService, CategoryImageService>();

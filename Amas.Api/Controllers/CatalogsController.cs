@@ -33,7 +33,7 @@ public sealed class CatalogsController(ICatalogService catalogs) : ControllerBas
     }
 
     [HttpPost("cache/warmup")]
-    [Authorize]
+    [Authorize(Policy = "content.update")]
     public async Task<ActionResult<ApiResponse<CatalogWarmupDto>>> Warmup(CancellationToken cancellationToken)
     {
         var result = await catalogs.WarmupAsync(cancellationToken);

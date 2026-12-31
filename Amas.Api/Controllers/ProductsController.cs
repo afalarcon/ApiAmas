@@ -26,7 +26,7 @@ public sealed class ProductsController(IProductService products) : ControllerBas
     }
 
     [HttpPost]
-    [Authorize]
+    [Authorize(Policy = "products.create")]
     public async Task<ActionResult<ApiResponse<ProductDto>>> Create(CreateProductRequest request, CancellationToken cancellationToken)
     {
         var result = await products.CreateAsync(request, cancellationToken);
@@ -39,7 +39,7 @@ public sealed class ProductsController(IProductService products) : ControllerBas
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize]
+    [Authorize(Policy = "products.update")]
     public async Task<ActionResult<ApiResponse<ProductDto>>> Update(Guid id, UpdateProductRequest request, CancellationToken cancellationToken)
     {
         var result = await products.UpdateAsync(id, request, cancellationToken);
@@ -54,7 +54,7 @@ public sealed class ProductsController(IProductService products) : ControllerBas
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize]
+    [Authorize(Policy = "products.delete")]
     public async Task<ActionResult<ApiResponse>> Delete(Guid id, CancellationToken cancellationToken)
     {
         var result = await products.DeleteAsync(id, cancellationToken);

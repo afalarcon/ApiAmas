@@ -17,7 +17,7 @@ public sealed class ConfigurationsController(IConfigurationService configuration
     }
 
     [HttpPut("{key}")]
-    [Authorize]
+    [Authorize(Policy = "content.update")]
     public async Task<ActionResult<ApiResponse<ConfigurationDto>>> Upsert(
         string key,
         UpsertConfigurationRequest request,
