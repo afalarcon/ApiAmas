@@ -40,7 +40,7 @@ public sealed class AuthController(
     private AuthenticatedUserDto? TryAuthenticateConfiguredAdmin(LoginRequest request)
     {
         var auth = authOptions.Value;
-        if (string.IsNullOrWhiteSpace(auth.AdminEmail) || string.IsNullOrWhiteSpace(auth.AdminPassword))
+        if (!auth.EnableConfiguredAdmin || string.IsNullOrWhiteSpace(auth.AdminEmail) || string.IsNullOrWhiteSpace(auth.AdminPassword))
         {
             return null;
         }

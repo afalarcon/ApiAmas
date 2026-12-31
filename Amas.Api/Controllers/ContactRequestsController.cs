@@ -36,9 +36,8 @@ public sealed class ContactRequestsController(IContactRequestService contactRequ
 
     private string? GetClientIp()
     {
-        var forwardedFor = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        return forwardedFor?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
-            ?? HttpContext.Connection.RemoteIpAddress?.ToString();
+        var address = HttpContext.Connection.RemoteIpAddress;
+        return (address?.IsIPv4MappedToIPv6 == true ? address.MapToIPv4() : address)?.ToString();
     }
 }
 

@@ -1,36 +1,21 @@
-# Deploy API con GitHub Actions
+# Validación de API con GitHub Actions
 
-El workflow `.github/workflows/api-vps-deploy.yml` despliega la API al VPS por SSH.
+## Estado de la propuesta local
 
-## Secrets requeridos
+`.github/workflows/api-vps-deploy.yml` es ahora un workflow de **validación únicamente**: no contiene un job de despliegue, acceso SSH, secretos de producción ni operaciones sobre el VPS. Ejecuta compilación y pruebas, incluidas las de PostgreSQL, en un servicio temporal creado para cada ejecución de GitHub Actions. La base `amas_ci_test` y sus credenciales son exclusivamente ficticias. La validación crea el esquema anterior, aplica dos veces el candidato incremental con datos sintéticos y comprueba que se conservan el cliente y pedido anteriores y que el combinador queda sin opciones. Las acciones de checkout y setup-dotnet están fijadas a revisiones inmutables; la etiqueta de PostgreSQL de CI y el canal 10.0.x de .NET siguen siendo flotantes y se deben fijar para una construcción reproducible de un artefacto de publicación. La instrucción `dotnet ef database update` se limita a inicializar esa base vacía y efímera; no aplica migraciones a ninguna base persistente ni productiva.
 
-Configurar en GitHub: `Settings > Secrets and variables > Actions`.
+La versión remota y sus reglas de protección no se han verificado. Este cambio local **no bloquea por sí solo el workflow que actualmente exista en GitHub**. Antes de subir cualquier cambio a `staging`, un responsable debe revisar y bloquear el despliegue remoto anterior y verificar los demás workflows, ramas y aprobaciones. No se ha ejecutado ni desplegado este workflow.
 
-- `VPS_HOST`: IP o dominio del VPS.
-- `VPS_USER`: usuario SSH con permisos para Docker.
-- `VPS_SSH_KEY`: llave privada SSH para entrar al VPS.
-- `VPS_PORT`: puerto SSH. Si no se define, usa `22`.
-- `API_ENV_FILE`: contenido completo del `.env` de producción de la API.
+## Publicación futura: pendiente de diseño y validación
 
-## Variables opcionales
+La publicación de la API queda deshabilitada en este archivo. Antes de habilitarla se necesita un procedimiento probado con aprobación explícita, referencia inmutable e imagen identificada por digest; verificación independiente de la clave SSH del servidor si se usa SSH; protección de archivos y volúmenes persistentes; ausencia de `rsync --delete`, limpieza de imágenes o `--remove-orphans` sin alcance aprobado; y una estrategia de reversión que conserve nuevas escrituras. No se deben ejecutar migraciones automáticas en producción: el SQL incremental debe revisarse, respaldarse y ensayarse por separado.
 
-- `VPS_API_DIR`: carpeta destino en el VPS. Default: `/opt/amas-api`.
-- `RUN_API_MIGRATIONS`: `true` o `false`. Default: `true`.
+El CI tampoco verifica que GitHub tenga revisores obligatorios en el entorno `production`, que la copia sea vigente o que el backup sea recuperable. Esas condiciones se deben verificar por separado antes de cualquier promoción.
 
-## Requisitos del VPS
+## Comprobaciones de acceso antes del despliegue
 
-- Docker y Docker Compose instalados.
-- Usuario `VPS_USER` con permisos para ejecutar Docker.
-- Redes Docker disponibles o creables:
-  - `amas_net`
-  - `traefik_proxy`
-- PostgreSQL y Redis accesibles desde la red `amas_net`.
-
-## Flujo
-
-1. Compila la API en GitHub Actions.
-2. Sube la raiz del repo API al VPS por `rsync`.
-3. Escribe el `.env` de producción desde `API_ENV_FILE`.
-4. Ejecuta migraciones con un contenedor `mcr.microsoft.com/dotnet/sdk:10.0`.
-5. Reconstruye y levanta `amas-api` con `docker compose up -d --build`.
-6. Verifica `http://localhost:8080/health` en el VPS.
+- `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, etc. deben contener los orígenes web exactos que necesiten acceso entre dominios. Sin orígenes configurados no se autorizan solicitudes entre orígenes. `*` no se acepta. El tráfico del mismo origen no necesita CORS.
+- Por defecto se ignoran las cabeceras `X-Forwarded-For`. Para operar detrás de un proxy, configurar su dirección o red real y estrictamente controlada mediante `ForwardedHeaders__TrustedProxies__0` o `ForwardedHeaders__TrustedNetworks__0` (CIDR). Nunca confiar en toda la red pública. La API acepta un único salto: comprobar también que el proxy inmediato elimina o reemplaza cabeceras no confiables y que la API no queda accesible por rutas que eludan el proxy. Revisar direcciones IPv4/IPv6 y probar en staging con dos clientes y un remitente no confiable. Sin esta configuración todos los clientes detrás de un proxy pueden compartir el mismo límite.
+- El inicio de sesión de respaldo configurado está desactivado por defecto. `Auth__EnableConfiguredAdmin=true` lo habilita explícitamente, además de requerir sus credenciales. Antes de actualizar, verificar que existe un administrador activo que puede acceder; revisar con el equipo si se necesita la cuenta de emergencia y cómo se almacenan y rotan sus credenciales. No imprimir credenciales en registros.
+- Los límites actuales son en memoria y por instancia/IP; no coordinan múltiples réplicas ni frenan por sí solos intentos distribuidos contra una cuenta. Complementar con controles de acceso y monitoreo acordes al entorno. Los clientes que comparten una IP también comparten su cuota.
+- Estos ajustes no incluyen cambios de base de datos y no se aplican automáticamente en producción. Ensayar la configuración efectiva antes de cambiar tráfico y conservar un plan de reversión.

@@ -11,15 +11,16 @@ internal static class TestJwt
     public const string Audience = "amas-client-tests";
     public const string Secret = "test-secret-with-at-least-32-characters";
 
-    public static string CreateToken()
+    public static string CreateToken(IEnumerable<string>? permissions = null)
     {
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString()),
             new Claim(JwtRegisteredClaimNames.Email, "admin@test.local"),
-            new Claim(ClaimTypes.Role, "Admin"),
-            new Claim("permission", "admin.full_access")
+            new Claim(ClaimTypes.Role, "Admin")
         };
+
+        claims.AddRange((permissions ?? ["admin.full_access"]).Select(permission => new Claim("permission", permission)));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

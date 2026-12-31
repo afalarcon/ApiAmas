@@ -1,0 +1,196 @@
+name: CI independiente de API AMAS
+
+# This workflow is CI only. It has no deploy job, production environment,
+# server credentials, or access to the production database.
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build and isolated PostgreSQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: amas_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d amas_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore solution
+        run: dotnet restore Amas.slnx
+
+      - name: Build solution
+        run: dotnet build Amas.slnx -c Release --no-restore
+
+      - name: Install EF tool for isolated test schema
+        run: dotnet tool install dotnet-ef --tool-path "$RUNNER_TEMP/amas-tools" --version 10.0.4
+
+      - name: Initialize prior schema in ephemeral PostgreSQL test database
+        env:
+          ConnectionStrings__Postgres: 'Host=127.0.0.1;Port=5432;Database=amas_ci_test;Username=postgres;Password=ci-test-only'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/amas-tools/dotnet-ef" database update 20260623004815_AlignContactRequestNumberIdentity \
+            --project Amas.Infrastructure --startup-project Amas.Api \
+            --configuration Release --no-build
+
+      - name: Verify incremental SQL and existing synthetic data
+        env:
+          CI_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash deploy/ci/verify-incremental-candidate.sh
+
+      - name: Verify and exercise future incremental inventory
+        env:
+          CI_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s deploy/ci -p 'test_*.py'
+          python3 deploy/ci/verify_migration_manifest.py deploy/sql/incrementales
+          python3 deploy/ci/verify_forward_migrations.py
+
+      - name: Run API tests including PostgreSQL concurrency
+        env:
+          AMAS_ORDERS_TEST_POSTGRES: 'Host=127.0.0.1;Port=5432;Database=amas_ci_test;Username=postgres;Password=ci-test-only'
+        run: dotnet test Amas.slnx -c Release --no-build --no-restore
+
+  package:
+    name: Package tested API image
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build image and record integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tag="amas-api:ci-$GITHUB_SHA"
+          docker build --platform linux/amd64 --tag "$tag" .
+          mkdir -p "$RUNNER_TEMP/amas-api-artifact"
+          docker image save "$tag" | gzip -n > "$RUNNER_TEMP/amas-api-artifact/image.tar.gz"
+          (cd "$RUNNER_TEMP/amas-api-artifact" && sha256sum image.tar.gz > image.tar.gz.sha256)
+          docker image inspect --format '{{.Id}}' "$tag" > "$RUNNER_TEMP/amas-api-artifact/image-id.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/amas-api-artifact/source-sha.txt"
+      - name: Save image for review and promotion
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: amas-api-image-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/amas-api-artifact/
+          if-no-files-found: error
+          retention-days: 7
+
+  migration_bundle:
+    name: Package reviewed incremental SQL
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare migration inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 deploy/ci/verify_migration_manifest.py deploy/sql/incrementales
+          mkdir -p "$RUNNER_TEMP/amas-sql-artifact"
+          cp deploy/sql/incrementales/manifest.json "$RUNNER_TEMP/amas-sql-artifact/"
+          shopt -s nullglob
+          for file in deploy/sql/incrementales/*.sql; do cp "$file" "$RUNNER_TEMP/amas-sql-artifact/"; done
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/amas-sql-artifact/source-sha.txt"
+          (cd "$RUNNER_TEMP/amas-sql-artifact" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Save reviewed SQL bundle
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: amas-api-sql-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/amas-sql-artifact/
+          if-no-files-found: error
+          retention-days: 7
+
+  verify_package:
+    name: Verify API and SQL artifact round trip
+    needs: [package, migration_bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test package verifier
+        run: python3 -m unittest discover -s deploy/ci -p 'test_verificar_imagen.py'
+      - name: Download image from this CI attempt
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: amas-api-image-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/amas-api-verify
+      - name: Verify package before loading
+        run: python3 deploy/ci/verificar_imagen.py "$RUNNER_TEMP/amas-api-verify" "$GITHUB_SHA"
+      - name: Inspect Docker archive before loading
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/amas-api-verify"
+          python3 deploy/ci/verificar_archivo_docker.py "$dir/image.tar.gz" \
+            --service amas-api --source-sha "$GITHUB_SHA" \
+            --archive-sha "$(cut -d ' ' -f 1 "$dir/image.tar.gz.sha256")" --image-id "$(cat "$dir/image-id.txt")"
+      - name: Verify source, integrity and image
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/amas-api-verify"
+          for file in image.tar.gz image.tar.gz.sha256 image-id.txt source-sha.txt; do
+            [[ -f "$file" && ! -L "$file" ]]
+          done
+          [[ "$(cat source-sha.txt)" == "$GITHUB_SHA" ]]
+          [[ "$(cat image.tar.gz.sha256)" =~ ^[0-9a-f]{64}[[:space:]][[:space:]]image\.tar\.gz$ ]]
+          sha256sum --strict --check image.tar.gz.sha256
+          [[ "$(cat image-id.txt)" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker image load --input image.tar.gz >/dev/null
+          [[ "$(docker image inspect --format '{{.Id}}' "amas-api:ci-$GITHUB_SHA")" == "$(cat image-id.txt)" ]]
+          [[ "$(docker image inspect --format '{{.Architecture}}' "amas-api:ci-$GITHUB_SHA")" == amd64 ]]
+      - name: Verify loaded image by ID
+        run: python3 deploy/ci/verificar_imagen.py "$RUNNER_TEMP/amas-api-verify" "$GITHUB_SHA" --check-loaded
+      - name: Download SQL from this CI attempt
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: amas-api-sql-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/amas-sql-verify
+      - name: Verify SQL against tested revision
+        run: python3 deploy/ci/verify_migration_bundle.py "$RUNNER_TEMP/amas-sql-verify" "$GITHUB_SHA"

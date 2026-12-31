@@ -16,6 +16,7 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<CombinationOption> CombinationOptions => Set<CombinationOption>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<CategoryImage> CategoryImages => Set<CategoryImage>();
@@ -28,6 +29,8 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
     public DbSet<InventoryInvoiceImportLine> InventoryInvoiceImportLines => Set<InventoryInvoiceImportLine>();
     public DbSet<Quote> Quotes => Set<Quote>();
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+    public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<Configuration> Configurations => Set<Configuration>();
     public DbSet<WorkflowEvent> WorkflowEvents => Set<WorkflowEvent>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -36,6 +39,41 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema("core");
+
+        modelBuilder.Entity<CombinationOptionImage>(entity =>
+        {
+            entity.ToTable("combination_option_images", table =>
+                table.HasCheckConstraint("CK_combination_image_position", "\"Position\" >= 0"));
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Url).HasMaxLength(1000);
+            entity.Property(x => x.StoragePath).HasMaxLength(1000);
+            entity.Property(x => x.ContentType).HasMaxLength(120);
+            entity.HasOne<CombinationOption>().WithMany(x => x.Images)
+                .HasForeignKey(x => x.OptionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => new { x.OptionId, x.Position });
+        });
+
+        modelBuilder.Entity<CombinationOption>(entity =>
+        {
+            entity.ToTable("combination_options", table =>
+            {
+                table.HasCheckConstraint("CK_combination_kind", "\"Kind\" IN ('product', 'packaging')");
+                table.HasCheckConstraint("CK_combination_visual", "\"VisualMode\" IN ('image', 'icon') AND (\"Kind\" <> 'product' OR \"VisualMode\" = 'image')");
+                table.HasCheckConstraint("CK_combination_order", "\"SortOrder\" >= 0");
+            });
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.PackagingType).HasMaxLength(20);
+            entity.Property(x => x.VisualMode).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Icon).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.ImageUrl).HasMaxLength(1000);
+            entity.Property(x => x.ImageStoragePath).HasMaxLength(1000);
+            entity.Property(x => x.ImageContentType).HasMaxLength(120);
+            entity.Property(x => x.Revision).IsConcurrencyToken();
+            entity.HasIndex(x => x.ProductId).IsUnique();
+            entity.HasIndex(x => new { x.Kind, x.IsActive, x.SortOrder, x.Id });
+            entity.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<User>(entity =>
         {
@@ -210,7 +248,7 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
             entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
             entity.Property(x => x.Type).HasMaxLength(40).IsRequired();
             entity.Property(x => x.Unit).HasMaxLength(40).IsRequired();
-            entity.Property(x => x.CurrentStock).HasPrecision(18, 3);
+            entity.Property(x => x.CurrentStock).HasPrecision(18, 3).IsConcurrencyToken();
             entity.Property(x => x.MinimumStock).HasPrecision(18, 3);
             entity.Property(x => x.ImageUrl).HasMaxLength(1000);
             entity.Property(x => x.ImageStoragePath).HasMaxLength(1000);
@@ -269,7 +307,7 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
             entity.ToTable("inventory_invoice_imports");
             entity.Property(x => x.InvoiceImportNumber).UseIdentityByDefaultColumn();
             entity.HasIndex(x => x.InvoiceImportNumber).IsUnique();
-            entity.Property(x => x.Status).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(40).IsRequired().IsConcurrencyToken();
             entity.Property(x => x.OriginalFileName).HasMaxLength(260).IsRequired();
             entity.Property(x => x.StoredFileName).HasMaxLength(260).IsRequired();
             entity.Property(x => x.ContentType).HasMaxLength(120).IsRequired();
@@ -339,8 +377,34 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
         modelBuilder.Entity<Order>(entity =>
         {
             entity.ToTable("orders");
-            entity.Property(x => x.Status).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.Property(x => x.Status).HasMaxLength(80).IsRequired().IsConcurrencyToken();
             entity.Property(x => x.Total).HasPrecision(18, 2);
+            entity.Property(x => x.Source).HasMaxLength(40);
+            entity.Property(x => x.CustomerNameSnapshot).HasMaxLength(180);
+            entity.Property(x => x.CustomerPhoneSnapshot).HasMaxLength(80);
+            entity.Property(x => x.CustomerEmailSnapshot).HasMaxLength(180);
+            entity.Property(x => x.Notes).HasMaxLength(2000);
+            entity.HasIndex(x => new { x.Status, x.DeliveryDate });
+            entity.HasOne(x => x.AssignedUser).WithMany().HasForeignKey(x => x.AssignedUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.History).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<OrderLine>(entity =>
+        {
+            entity.ToTable("order_lines");
+            entity.Property(x => x.Description).HasMaxLength(250).IsRequired();
+            entity.Property(x => x.Unit).HasMaxLength(40);
+            entity.Property(x => x.Quantity).HasPrecision(18, 3);
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            entity.HasOne<InventoryItem>().WithMany().HasForeignKey(x => x.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<OrderStatusHistory>(entity =>
+        {
+            entity.ToTable("order_status_history");
+            entity.Property(x => x.Status).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Actor).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Note).HasMaxLength(1000);
         });
 
         modelBuilder.Entity<Configuration>(entity =>
@@ -384,7 +448,11 @@ public sealed class AmasDbContext(DbContextOptions<AmasDbContext> options) : DbC
         {
             if (entry.State == EntityState.Modified)
             {
-                entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
+                var now = DateTimeOffset.UtcNow;
+                // PostgreSQL stores microseconds; return the same value clients will read later.
+                entry.Entity.UpdatedAt = entry.Entity is Order
+                    ? new DateTimeOffset(now.Ticks - now.Ticks % 10, TimeSpan.Zero)
+                    : now;
             }
         }
 
